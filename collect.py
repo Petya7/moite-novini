@@ -12,20 +12,23 @@ def words(pattern):
     return re.compile(r"\b(?:%s)" % pattern, re.I)
 
 SKIP_URL = re.compile(r"/(sports?|football|culture|lifestyle|entertainment|arts|weather|showbiz|travel|food|fashion|games)/", re.I)
+SKIP_SECTIONS = {"Спорт", "Още от Nova", "Любопитно", "Шоу"}
 SKIP = words(r"football\b|premier league|champions league|tennis\b|футбол|волейбол|тенис\b|хороскоп|прогноза за времето|времето (?:днес|утре)")
 AI = words(r"AI\b|A\.I\.|artificial intelligence|LLMs?\b|OpenAI|Anthropic|ChatGPT|chatbot|изкуствен\w* интелект|ИИ\b|чатбот")
 FIN = words(r"euro\b|eurozone|inflation|econom|bank|market|stocks?\b|tax|budget|tariff|interest rate|евро(?:то|зона\w*)?\b|инфлаци|икономи|банк|данъ|бюджет|лихв|заплат|пенси|цени(?:те)?\b")
-POL = words(r"election|parliament|government|president|minister|senate|congress|summit|ceasefire|sanction|избор|парламент|депутат|правителств|президент|министър|кабинет|партия|кмет|протест")
-MAJOR = words(r"war\b|earthquake|flood|wildfire|hurricane|explosion|outbreak|pandemic|vaccine|disaster|война|земетресени|наводнени|пожар|взрив|епидеми|ваксин|бедстви")
+POL = words(r"election|parliament|government|president|minister|senate|congress|summit|ceasefire|sanction|избор|парламент|депутат|правителств|президент|министър|министр|министерств|кабинет|парти[яи]|кмет|общин|протест|власт|държав|закон|прокур|МОН\b|НАТО\b|примири|преговор")
+MAJOR = words(r"war\b|earthquake|flood|wildfire|hurricane|explosion|outbreak|pandemic|vaccine|disaster|война|земетресени|наводнени|пожар|взрив|епидеми|ваксин|бедстви|авари|без (?:ток|парно|вода)|криза")
 BG_PLACE = words(r"българ|софия|народното събрание")
 ABROAD = words(r"сащ\b|русия|украйна|китай|израел|иран|турция|европейск|нато\b|тръмп|путин|германия|франция|великобритания")
 
-def categorize(hint, lang, title, summary, url):
+def categorize(hint, lang, title, summary, url, section=""):
     """Returns bg, world, fin, tech, ai, other, or None when the item is not wanted."""
     text = f"{title} {summary}"
-    if SKIP_URL.search(urlsplit(url).path) or SKIP.search(title):
+    if section in SKIP_SECTIONS or SKIP_URL.search(urlsplit(url).path) or SKIP.search(title):
         return None
-    if hint == "ai" or AI.search(text):
+    if section == "Светът":
+        hint = "world"
+    if hint == "ai" or AI.search(text if hint == "tech" else title):
         return "ai"
     if hint in ("tech", "fin"):
         return hint
@@ -84,7 +87,7 @@ def build(results, now, dropped=None):
             if not d or d < now - timedelta(hours=48) or d > now + timedelta(hours=1) or key in seen:
                 continue
             seen.add(key)
-            cat = categorize(hint, lang, i["title"], i["summary"], i["url"])
+            cat = categorize(hint, lang, i["title"], i["summary"], i["url"], i.get("section", ""))
             if cat:
                 news.append({**i, "date": d.isoformat(), "source": source, "lang": lang, "cat": cat})
             elif dropped is not None and lang == "bg":

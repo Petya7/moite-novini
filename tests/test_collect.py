@@ -32,6 +32,12 @@ class Tests(unittest.TestCase):
         self.assertIsNone(cat("Anything", "world", url="https://x.test/sport/1"))
         self.assertIsNone(cat("A cat learns to open doors"))
 
+    def test_nova_sections(self):
+        c = lambda title, section: categorize("mixed", "bg", title, "", "https://x.test/n", section)
+        self.assertEqual(c("Снаряд удари танкер край ОАЕ", "Светът"), "world")
+        self.assertEqual(c("Квартали в София останаха без парно заради аварии", "България"), "other")
+        self.assertIsNone(c("Резултати от кръга", "Спорт"))
+
     def test_said_is_not_ai(self):
         self.assertEqual(cat("Minister said talks continue"), "world")
 
