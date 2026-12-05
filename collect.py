@@ -69,12 +69,12 @@ def parse(xml):
                 f.setdefault(name, "".join(child.itertext()))
         title, url = clean(f.get("title")), (f.get("link") or "").strip()
         if title and url.startswith(("https://", "http://")):
-            out.append({"title": title, "url": url,
+            out.append({"title": title, "url": url, "section": clean(f.get("category")),
                         "summary": clean(f.get("description") or f.get("summary"), 220),
                         "date": when(f.get("pubDate") or f.get("published") or f.get("updated") or f.get("date"))})
     return out
 
-def build(results, now):
+def build(results, now, dropped=None):
     """results: [(source, lang, hint, items)] -> newest first, one entry per URL, last 48 hours."""
     seen, news = set(), []
     # Specific sections first, so a story listed in two feeds keeps the better hint.
@@ -87,6 +87,8 @@ def build(results, now):
             cat = categorize(hint, lang, i["title"], i["summary"], i["url"])
             if cat:
                 news.append({**i, "date": d.isoformat(), "source": source, "lang": lang, "cat": cat})
+            elif dropped is not None and lang == "bg":
+                dropped.append(f"{source} | {i['title']} | {i['url']} | {i.get('section', '')}")
     return sorted(news, key=lambda n: n["date"], reverse=True)
 
 def get(url):
@@ -122,9 +124,10 @@ def main():
         report.append(row)
         print(json.dumps(row, ensure_ascii=False))
     now = datetime.now(timezone.utc)
-    news = build(results, now)
+    dropped = []
+    news = build(results, now, dropped)
     os.makedirs("data", exist_ok=True)
-    for name, value in (("news", {"updated": now.isoformat(), "items": news}), ("report", report)):
+    for name, value in (("news", {"updated": now.isoformat(), "items": news}), ("report", report), ("dropped", dropped)):
         with open(f"data/{name}.json", "w", encoding="utf-8") as out:
             json.dump(value, out, ensure_ascii=False)
     print(len(news), "items")
