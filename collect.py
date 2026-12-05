@@ -18,9 +18,10 @@ AI = words(r"Claude\b|Gemini\b|Copilot\b|Grok\b|DeepSeek|Mistral\b|AI\b|A\.I\.|a
 FIN = words(r"euro\b|eurozone|inflation|econom|bank|market|stocks?\b|tax|budget|tariff|interest rate|евро(?:то|зона\w*)?\b|инфлаци|икономи|банк|данъ|бюджет|лихв|заплат|пенси|цени(?:те)?\b")
 POL = words(r"election|parliament|government|president|minister|senate|congress|summit|ceasefire|sanction|избор|парламент|депутат|правителств|президент|министър|министр|министерств|кабинет|парти[яи]|кмет|общин|протест|власт|държав|закон|прокур|МОН\b|НАТО\b|примири|преговор")
 MAJOR = words(r"war\b|earthquake|flood|wildfire|hurricane|explosion|outbreak|pandemic|vaccine|disaster|война|земетресени|наводнени|пожар|взрив|епидеми|ваксин|бедстви|авари|без (?:ток|парно|вода)|криза")
-PRODUCT = words(r"ChatGPT|OpenAI|Codex\b|Anthropic|Claude\b|Gemini\b|Copilot\b|Grok\b|DeepSeek|Mistral\b|Llama\b|Meta AI")
-LAUNCH = words(r"launch|introduc|announc|releas|unveil|rolls? out|rolling out|now (?:in|available|lets|can)|new (?:feature|model|tool|app)|bring(?:s|ing)\b|пуска|пусна|представ|нова функ|нов модел|вече (?:може|позволява)")
+PRODUCT = words(r"Google\b|Microsoft\b|Amazon\b|Apple\b|Meta\b|ChatGPT|OpenAI|Codex\b|Anthropic|Claude\b|Gemini\b|Copilot\b|Grok\b|DeepSeek|Mistral\b|Llama\b|Meta AI")
+LAUNCH = words(r"launch|introduc|announc|releas|unveil|rolls? out|rolling out|now (?:in|available|lets|can)|new (?:feature|model|tool|app)|debut|meet the new|пуска|пусна|представ|нова функ|нов модел|вече (?:може|позволява)")
 OFFICIAL = {"OpenAI", "Anthropic"}
+BUSINESS = words(r"offering|IPO\b|roadshow|shares\b|partnership|donat|S-1\b|stock")
 POL_BG = words(r"ГЕРБ|ДПС|ПП-ДБ|БСП|ИТН\b|Възраждане\b|Борисов|Пеевски|Радев|премиер|вицепремиер|омбудсман|референдум|вот\b|реформ|синдикат|наредба|законопроект")
 BG_PLACE = words(r"българ|софия|народното събрание")
 ABROAD = words(r"сащ\b|русия|украйна|китай|израел|иран|турция|европейск|нато\b|тръмп|путин|германия|франция|великобритания")
@@ -53,16 +54,30 @@ def categorize(hint, lang, title, summary, url, section=""):
 
 def is_release(source, title, section):
     """A new AI product or feature, as opposed to other news about AI."""
+    if BUSINESS.search(title):
+        return False
     if source in OFFICIAL:
         return section == "Product" or bool(LAUNCH.search(title) and PRODUCT.search(title))
     return bool(PRODUCT.search(title) and LAUNCH.search(title))
 
 def parse_anthropic(page):
     """The Anthropic news page has no feed, so read date, title and link from its list."""
-    pattern = (r'<div>([A-Z][a-z]{2} \d{1,2}, \d{4})</div><div>(?:<a[^>]*>([^<]*)</a>)?</div></div>'
-               r'<a[^>]*href="(/news/[a-z0-9-]+)"[^>]*><h\d[^>]*>(.*?)</h\d>')
-    out = []
-    for date, section, path, title in re.findall(pattern, page.decode("utf-8", "replace"), re.S):
+    html_ = re.sub(r"<(script|style|svg)\b.*?</\1>", "", page.decode("utf-8", "replace"), flags=re.S)
+    date_, link = r"([A-Z][a-z]{2} \d{1,2}, \d{4})", r'<a[^>]*href="(/[a-z0-9/-]+)"[^>]*>'
+    rows = re.findall(r"<div[^>]*>" + date_ + r"</div><div[^>]*>(?:<a[^>]*>([^<]*)</a>)?</div></div>"
+                      + link + r"<h\d[^>]*>(.*?)</h\d>", html_, re.S)
+    # Featured cards: <time> in a header, then the first heading inside or after a link.
+    for card in re.findall(r"<article[^>]*><header.*?</article>", html_, re.S):
+        day_ = re.search(r"<time[^>]*>" + date_ + "</time>", card)
+        href = re.search(r'href="(/(?!news/(?:announcements|features|product)")[a-z0-9-]+(?:/[a-z0-9-]+)?)"', card.split("</header>", 1)[-1])
+        head = re.search(r"<h[2-4][^>]*>(.*?)</h[2-4]>", card, re.S)
+        if day_ and href and head:
+            rows.append((day_[1], "", href[1], head[1]))
+    out, seen = [], set()
+    for date, section, path, title in rows:
+        if path in seen:
+            continue
+        seen.add(path)
         day = datetime.strptime(date, "%b %d, %Y").replace(hour=12, tzinfo=timezone.utc)
         out.append({"title": clean(title), "url": "https://www.anthropic.com" + path, "summary": "",
                     "section": clean(section), "date": day, "dayonly": True})
@@ -81,8 +96,10 @@ def merge(old, new, now):
             n = {**n, "cat": cat, "release": cat == "ai" and is_release(n["source"], n["title"], n.get("section", ""))}
         kept[n["url"]] = n
     kept.update({n["url"]: n for n in new})
-    limit = (now - timedelta(days=7)).isoformat()
-    return sorted((n for n in kept.values() if n["date"] >= limit), key=lambda n: n["date"], reverse=True)
+    def fresh(n):  # official AI releases stay a month, everything else a week
+        days = 30 if n.get("release") and n.get("source") in OFFICIAL else 7
+        return n["date"] >= (now - timedelta(days=days)).isoformat()
+    return sorted(filter(fresh, kept.values()), key=lambda n: n["date"], reverse=True)
 
 def clean(text, limit=0):
     text = " ".join(re.sub(r"<[^>]+>", " ", html.unescape(text or "")).split())
@@ -128,7 +145,10 @@ def build(results, now, dropped=None):
     for source, lang, hint, items in sorted(results, key=lambda r: r[2] in ("world", "mixed")):
         for i in items:
             d, key = i["date"], i["url"].split("?")[0] if "id=" not in i["url"] else i["url"]
-            if not d or d < now - (timedelta(days=7) if source in OFFICIAL else timedelta(hours=48)) or d > now + timedelta(hours=1) or key in seen:
+            days = 2
+            if source in OFFICIAL:
+                days = 30 if is_release(source, i["title"], i.get("section", "")) else 7
+            if not d or d < now - timedelta(days=days) or d > now + timedelta(hours=1) or key in seen:
                 continue
             seen.add(key)
             cat = categorize(hint, lang, i["title"], i["summary"], i["url"], i.get("section", ""))

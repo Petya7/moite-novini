@@ -49,12 +49,19 @@ class Tests(unittest.TestCase):
         self.assertTrue(is_release("OpenAI", "ChatGPT for Sheets", "Product"))
         self.assertTrue(is_release("CNBC", "Google launches new Gemini tool", ""))
         self.assertFalse(is_release("CNBC", "AI fears hit markets", ""))
+        self.assertFalse(is_release("Anthropic", "Anthropic launches roadshow for proposed initial public offering", ""))
         self.assertFalse(is_release("OpenAI", "How we measure alignment", "Safety"))
 
     def test_anthropic_page(self):
         page = b'<div>Oct 15, 2026</div><div><a href="/news/policy">Policy</a></div></div><a tabindex="-1" href="/news/an-update"><h3>An update</h3></a>'
         self.assertEqual([(i["title"], i["section"], i["url"]) for i in parse_anthropic(page)],
                          [("An update", "Policy", "https://www.anthropic.com/news/an-update")])
+
+    def test_anthropic_model_launch_outside_news_path(self):
+        page = b'<div>Sep 28, 2026</div><div><a href="/news/announcements">A</a></div></div><a href="/claude-x"><h3>Introducing Claude X</h3></a>'
+        item = parse_anthropic(page)[0]
+        self.assertEqual(item["url"], "https://www.anthropic.com/claude-x")
+        self.assertTrue(is_release("Anthropic", item["title"], item["section"]))
 
     def test_merge_keeps_a_week(self):
         old = [{"url": u, "date": d} for u, d in (("a", "2026-12-04T00:00:00+00:00"), ("b", "2026-11-01T00:00:00+00:00"))]
