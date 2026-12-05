@@ -1,0 +1,39 @@
+import unittest
+from datetime import datetime, timezone
+from collect import build, categorize, parse
+
+RSS = b"""<rss version="2.0"><channel>
+<item><title>Euro rises</title><link>https://x.test/a</link><description>&lt;p&gt;Markets &amp;amp; money&lt;/p&gt;</description><pubDate>Sat, 05 Dec 2026 10:00:00 +0200</pubDate></item>
+<item><title>Bad link</title><link>javascript:alert(1)</link></item>
+<item><title>No date</title><link>https://x.test/b</link></item></channel></rss>"""
+NOW = datetime(2026, 12, 5, 12, tzinfo=timezone.utc)
+
+def cat(title, hint="mixed", lang="en", url="https://x.test/news/1"):
+    return categorize(hint, lang, title, "", url)
+
+class Tests(unittest.TestCase):
+    def test_parse_cleans_html_and_drops_unsafe_links(self):
+        items = parse(RSS)
+        self.assertEqual([i["title"] for i in items], ["Euro rises", "No date"])
+        self.assertEqual(items[0]["summary"], "Markets & money")
+
+    def test_build_dedupes_and_skips_undated(self):
+        news = build([("A", "en", "fin", parse(RSS)), ("A", "en", "world", parse(RSS))], NOW)
+        self.assertEqual([(n["title"], n["cat"], n["date"]) for n in news],
+                         [("Euro rises", "fin", "2026-12-05T08:00:00+00:00")])
+
+    def test_categories(self):
+        self.assertEqual(cat("OpenAI shows a new model", "tech"), "ai")
+        self.assertEqual(cat("Powerful earthquake hits region", "world"), "other")
+        self.assertEqual(cat("Депутатите гласуваха бюджета", lang="bg"), "bg")
+        self.assertEqual(cat("Президентът на Франция с изявление", lang="bg"), "world")
+        self.assertEqual(cat("Инфлацията в еврозоната", lang="bg"), "fin")
+        self.assertIsNone(cat("Premier League results"))
+        self.assertIsNone(cat("Anything", "world", url="https://x.test/sport/1"))
+        self.assertIsNone(cat("A cat learns to open doors"))
+
+    def test_said_is_not_ai(self):
+        self.assertEqual(cat("Minister said talks continue"), "world")
+
+if __name__ == "__main__":
+    unittest.main()
