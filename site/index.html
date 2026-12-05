@@ -30,7 +30,7 @@ a{color:var(--blue)}
 <main>
 <header><h1>Моите новини</h1><span class="dim" id="updated"></span></header>
 <nav id="cats" aria-label="Категории"></nav>
-<nav id="subs" aria-label="Политика"></nav>
+<nav id="subs" aria-label="Подкатегории"></nav>
 <div id="list"><p class="empty">Зареждане на новините…</p></div>
 <button id="more" hidden>Покажи още</button>
 </main>
@@ -52,17 +52,17 @@ function chips(box,map,cur,pick){
 }
 function visible(){
   if(cat==="saved")return [...saved.values()].sort((a,b)=>b.date.localeCompare(a.date));
-  return items.filter(n=>cat==="all"||(cat==="pol"?(sub==="any"?n.cat==="bg"||n.cat==="world":n.cat===sub):n.cat===cat));
+  return items.filter(n=>cat==="all"||(cat==="ai"&&sub==="new"?n.release:false)||(cat==="ai"&&sub==="new"?false:(cat==="pol"?(sub==="any"?n.cat==="bg"||n.cat==="world":n.cat===sub):n.cat===cat)));
 }
 function render(){
   chips($("cats"),CATS,cat,k=>{cat=k;sub="any"});
-  $("subs").hidden=cat!=="pol";
-  chips($("subs"),{any:"Цялата политика",bg:"България",world:"Свят"},sub,k=>sub=k);
+  $("subs").hidden=cat!=="pol"&&cat!=="ai";
+  chips($("subs"),cat==="ai"?{any:"Всичко за AI",new:"Нови продукти и функции"}:{any:"Цялата политика",bg:"България",world:"Свят"},sub,k=>sub=k);
   const found=visible(),out=[];let last="";
   found.slice(0,limit).forEach((n,i)=>{
     if(day(n.date)!==last){last=day(n.date);out.push(el("h2",{textContent:last}))}
     const open=el("button",{className:"open",id:"o"+i,onclick:()=>{opened.has(n.url)?opened.delete(n.url):opened.add(n.url);render();$("o"+i)?.focus()}},
-      el("span",{className:"meta"},el("span",{textContent:time(n.date)}),el("span",{textContent:n.source})),
+      el("span",{className:"meta"},el("span",{textContent:n.dayonly?"":time(n.date)}),el("span",{textContent:n.source})),
       el("span",{className:"title",textContent:n.title,lang:n.lang}));
     open.setAttribute("aria-expanded",opened.has(n.url));
     const star=el("button",{className:"star",id:"s"+i,textContent:saved.has(n.url)?"★":"☆",title:"Запази за по-късно",onclick:()=>{
@@ -74,7 +74,7 @@ function render(){
     if(opened.has(n.url)){
       const body=el("div",{className:"body"});
       if(n.summary)body.append(el("p",{textContent:n.summary,lang:n.lang}));
-      body.append(el("div",{className:"dim",textContent:day(n.date)+", "+time(n.date)+" · "+n.source}));
+      body.append(el("div",{className:"dim",textContent:day(n.date)+(n.dayonly?"":", "+time(n.date))+" · "+n.source}));
       if(/^https?:\/\//.test(n.url))body.append(el("a",{href:n.url,target:"_blank",rel:"noopener noreferrer",textContent:"Прочети в "+n.source}));
       art.append(body);
     }

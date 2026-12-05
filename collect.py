@@ -12,21 +12,28 @@ def words(pattern):
     return re.compile(r"\b(?:%s)" % pattern, re.I)
 
 SKIP_URL = re.compile(r"/(sports?|football|culture|lifestyle|entertainment|arts|weather|showbiz|travel|food|fashion|games)/", re.I)
-SKIP_SECTIONS = {"Спорт", "Още от Nova", "Любопитно", "Шоу"}
+SKIP_SECTIONS = {"Времето", "Спорт", "Още от Nova", "Любопитно", "Шоу"}
 SKIP = words(r"football\b|premier league|champions league|tennis\b|футбол|волейбол|тенис\b|хороскоп|прогноза за времето|времето (?:днес|утре)")
-AI = words(r"AI\b|A\.I\.|artificial intelligence|LLMs?\b|OpenAI|Anthropic|ChatGPT|chatbot|изкуствен\w* интелект|ИИ\b|чатбот")
+AI = words(r"Claude\b|Gemini\b|Copilot\b|Grok\b|DeepSeek|Mistral\b|AI\b|A\.I\.|artificial intelligence|LLMs?\b|OpenAI|Anthropic|ChatGPT|chatbot|изкуствен\w* интелект|ИИ\b|чатбот")
 FIN = words(r"euro\b|eurozone|inflation|econom|bank|market|stocks?\b|tax|budget|tariff|interest rate|евро(?:то|зона\w*)?\b|инфлаци|икономи|банк|данъ|бюджет|лихв|заплат|пенси|цени(?:те)?\b")
 POL = words(r"election|parliament|government|president|minister|senate|congress|summit|ceasefire|sanction|избор|парламент|депутат|правителств|президент|министър|министр|министерств|кабинет|парти[яи]|кмет|общин|протест|власт|държав|закон|прокур|МОН\b|НАТО\b|примири|преговор")
 MAJOR = words(r"war\b|earthquake|flood|wildfire|hurricane|explosion|outbreak|pandemic|vaccine|disaster|война|земетресени|наводнени|пожар|взрив|епидеми|ваксин|бедстви|авари|без (?:ток|парно|вода)|криза")
+PRODUCT = words(r"ChatGPT|OpenAI|Codex\b|Anthropic|Claude\b|Gemini\b|Copilot\b|Grok\b|DeepSeek|Mistral\b|Llama\b|Meta AI")
+LAUNCH = words(r"launch|introduc|announc|releas|unveil|rolls? out|rolling out|now (?:in|available|lets|can)|new (?:feature|model|tool|app)|bring(?:s|ing)\b|пуска|пусна|представ|нова функ|нов модел|вече (?:може|позволява)")
+OFFICIAL = {"OpenAI", "Anthropic"}
+POL_BG = words(r"ГЕРБ|ДПС|ПП-ДБ|БСП|ИТН\b|Възраждане\b|Борисов|Пеевски|Радев|премиер|вицепремиер|омбудсман|референдум|вот\b|реформ|синдикат|наредба|законопроект")
 BG_PLACE = words(r"българ|софия|народното събрание")
 ABROAD = words(r"сащ\b|русия|украйна|китай|израел|иран|турция|европейск|нато\b|тръмп|путин|германия|франция|великобритания")
 
 def categorize(hint, lang, title, summary, url, section=""):
     """Returns bg, world, fin, tech, ai, other, or None when the item is not wanted."""
     text = f"{title} {summary}"
-    if section in SKIP_SECTIONS or SKIP_URL.search(urlsplit(url).path) or SKIP.search(title):
+    if SKIP_URL.search(urlsplit(url).path) or SKIP.search(title):
         return None
-    if section == "Светът":
+    tags = {t.strip() for t in section.split("/")}  # БНТ: "Политика / У нас"
+    if tags & SKIP_SECTIONS:
+        return None
+    if tags & {"Светът", "По света"}:
         hint = "world"
     if hint == "ai" or AI.search(text if hint == "tech" else title):
         return "ai"
@@ -34,13 +41,48 @@ def categorize(hint, lang, title, summary, url, section=""):
         return hint
     if hint == "health" or MAJOR.search(title):
         return "other"
-    if section == "Светът":
+    if "Политика" in tags and lang == "bg":
+        return "world" if "По света" in tags else "bg"
+    if hint == "world" and lang == "bg":
         return "world" if POL.search(text) or FIN.search(text) is None else "fin"
-    if POL.search(text):
+    if POL.search(text) or lang == "bg" and POL_BG.search(text):
         return "bg" if lang == "bg" and (BG_PLACE.search(text) or not ABROAD.search(text)) else "world"
     if FIN.search(text):
         return "fin"
     return "world" if hint == "world" else None
+
+def is_release(source, title, section):
+    """A new AI product or feature, as opposed to other news about AI."""
+    if source in OFFICIAL:
+        return section == "Product" or bool(LAUNCH.search(title) and PRODUCT.search(title))
+    return bool(PRODUCT.search(title) and LAUNCH.search(title))
+
+def parse_anthropic(page):
+    """The Anthropic news page has no feed, so read date, title and link from its list."""
+    pattern = (r'<div>([A-Z][a-z]{2} \d{1,2}, \d{4})</div><div>(?:<a[^>]*>([^<]*)</a>)?</div></div>'
+               r'<a[^>]*href="(/news/[a-z0-9-]+)"[^>]*><h\d[^>]*>(.*?)</h\d>')
+    out = []
+    for date, section, path, title in re.findall(pattern, page.decode("utf-8", "replace"), re.S):
+        day = datetime.strptime(date, "%b %d, %Y").replace(hour=12, tzinfo=timezone.utc)
+        out.append({"title": clean(title), "url": "https://www.anthropic.com" + path, "summary": "",
+                    "section": clean(section), "date": day, "dayonly": True})
+    if not out:
+        raise ValueError("page layout not recognised")
+    return out
+
+def merge(old, new, now):
+    """Keeps 7 days of history, so items that leave a feed are not lost."""
+    kept = {}
+    for n in old:
+        if "hint" in n:  # apply the current rules to older items too
+            cat = categorize(n["hint"], n["lang"], n["title"], n["summary"], n["url"], n.get("section", ""))
+            if not cat:
+                continue
+            n = {**n, "cat": cat, "release": cat == "ai" and is_release(n["source"], n["title"], n.get("section", ""))}
+        kept[n["url"]] = n
+    kept.update({n["url"]: n for n in new})
+    limit = (now - timedelta(days=7)).isoformat()
+    return sorted((n for n in kept.values() if n["date"] >= limit), key=lambda n: n["date"], reverse=True)
 
 def clean(text, limit=0):
     text = " ".join(re.sub(r"<[^>]+>", " ", html.unescape(text or "")).split())
@@ -86,12 +128,13 @@ def build(results, now, dropped=None):
     for source, lang, hint, items in sorted(results, key=lambda r: r[2] in ("world", "mixed")):
         for i in items:
             d, key = i["date"], i["url"].split("?")[0] if "id=" not in i["url"] else i["url"]
-            if not d or d < now - timedelta(hours=48) or d > now + timedelta(hours=1) or key in seen:
+            if not d or d < now - (timedelta(days=7) if source in OFFICIAL else timedelta(hours=48)) or d > now + timedelta(hours=1) or key in seen:
                 continue
             seen.add(key)
             cat = categorize(hint, lang, i["title"], i["summary"], i["url"], i.get("section", ""))
             if cat:
-                news.append({**i, "date": d.isoformat(), "source": source, "lang": lang, "cat": cat})
+                news.append({**i, "date": d.isoformat(), "source": source, "lang": lang, "cat": cat, "hint": hint,
+                             "release": cat == "ai" and is_release(source, i["title"], i.get("section", ""))})
             elif dropped is not None and lang == "bg":
                 dropped.append(f"{source} | {i['title']} | {i['url']} | {i.get('section', '')}")
     return sorted(news, key=lambda n: n["date"], reverse=True)
@@ -120,7 +163,7 @@ def main():
     for source, lang, hint, url in FEEDS:
         row = {"source": source, "url": url}
         try:
-            items = parse(get(url))
+            items = (parse_anthropic if source == "Anthropic" else parse)(get(url))
             results.append((source, lang, hint, items))
             newest = max((i["date"] for i in items if i["date"]), default=None)
             row.update(items=len(items), newest=newest and newest.isoformat())
@@ -131,6 +174,11 @@ def main():
     now = datetime.now(timezone.utc)
     dropped = []
     news = build(results, now, dropped)
+    try:
+        with open("data/news.json", encoding="utf-8") as previous:
+            news = merge(json.load(previous)["items"], news, now)
+    except FileNotFoundError:
+        pass
     os.makedirs("data", exist_ok=True)
     for name, value in (("news", {"updated": now.isoformat(), "items": news}), ("report", report), ("dropped", dropped)):
         with open(f"data/{name}.json", "w", encoding="utf-8") as out:

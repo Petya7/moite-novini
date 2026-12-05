@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime, timezone
-from collect import build, categorize, parse
+from collect import build, categorize, is_release, merge, parse, parse_anthropic
 
 RSS = b"""<rss version="2.0"><channel>
 <item><title>Euro rises</title><link>https://x.test/a</link><description>&lt;p&gt;Markets &amp;amp; money&lt;/p&gt;</description><pubDate>Sat, 05 Dec 2026 10:00:00 +0200</pubDate></item>
@@ -38,6 +38,27 @@ class Tests(unittest.TestCase):
         self.assertEqual(c("Квартали в София останаха без парно заради аварии", "България"), "other")
         self.assertIsNone(c("Резултати от кръга", "Спорт"))
         self.assertEqual(c("Мадяр започва процедура за нова конституция на Унгария", "Светът"), "world")
+
+    def test_bnt_sections(self):
+        c = lambda section: categorize("mixed", "bg", "Нещо се случи", "", "https://x.test/n", section)
+        self.assertEqual(c("Политика / У нас"), "bg")
+        self.assertEqual(c("Европа / По света"), "world")
+        self.assertIsNone(c("Любопитно / По света"))
+
+    def test_releases(self):
+        self.assertTrue(is_release("OpenAI", "ChatGPT for Sheets", "Product"))
+        self.assertTrue(is_release("CNBC", "Google launches new Gemini tool", ""))
+        self.assertFalse(is_release("CNBC", "AI fears hit markets", ""))
+        self.assertFalse(is_release("OpenAI", "How we measure alignment", "Safety"))
+
+    def test_anthropic_page(self):
+        page = b'<div>Oct 15, 2026</div><div><a href="/news/policy">Policy</a></div></div><a tabindex="-1" href="/news/an-update"><h3>An update</h3></a>'
+        self.assertEqual([(i["title"], i["section"], i["url"]) for i in parse_anthropic(page)],
+                         [("An update", "Policy", "https://www.anthropic.com/news/an-update")])
+
+    def test_merge_keeps_a_week(self):
+        old = [{"url": u, "date": d} for u, d in (("a", "2026-12-04T00:00:00+00:00"), ("b", "2026-11-01T00:00:00+00:00"))]
+        self.assertEqual([n["url"] for n in merge(old, [], NOW)], ["a"])
 
     def test_said_is_not_ai(self):
         self.assertEqual(cat("Minister said talks continue"), "world")

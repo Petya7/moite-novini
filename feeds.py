@@ -4,7 +4,7 @@ NBC, CNBC = "https://feeds.nbcnews.com/nbcnews/public/", "https://www.cnbc.com/i
 FEEDS = [
     ("Nova", "bg", "mixed", "https://nova.bg/rss/latest"),
     ("bTV", "bg", "mixed", "https://btvnovinite.bg/lbin/v3/rss.php"),
-    ("БНТ", "bg", "mixed", "https://bntnews.bg/rss"),
+    ("БНТ", "bg", "mixed", "https://bntnews.bg/bg/rss/news.xml"),
     ("Kaldata", "bg", "tech", "https://www.kaldata.com/feed"),
     ("BBC", "en", "world", B + "world/rss.xml"), ("BBC", "en", "world", B + "politics/rss.xml"),
     ("BBC", "en", "fin", B + "business/rss.xml"), ("BBC", "en", "tech", B + "technology/rss.xml"),
@@ -20,4 +20,5 @@ FEEDS = [
     ("CNBC", "en", "tech", CNBC % "19854910"),
     ("Al Jazeera", "en", "mixed", "https://www.aljazeera.com/xml/rss/all.xml"),
     ("OpenAI", "en", "ai", "https://openai.com/news/rss.xml"),
+    ("Anthropic", "en", "ai", "https://www.anthropic.com/news"),
 ]
