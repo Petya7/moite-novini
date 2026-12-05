@@ -34,6 +34,8 @@ def categorize(hint, lang, title, summary, url, section=""):
         return hint
     if hint == "health" or MAJOR.search(title):
         return "other"
+    if section == "Светът":
+        return "world" if POL.search(text) or FIN.search(text) is None else "fin"
     if POL.search(text):
         return "bg" if lang == "bg" and (BG_PLACE.search(text) or not ABROAD.search(text)) else "world"
     if FIN.search(text):

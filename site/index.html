@@ -1,0 +1,91 @@
+<title>Моите новини</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:wght@500;600&family=Source+Sans+3:wght@400;600;700&display=swap">
+<style>
+:root{--bg:#1c1e21;--raise:#25282c;--fg:#e8e1d3;--dim:#a7a297;--line:#34373c;--blue:#86addb;color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font:17px/1.55 "Source Sans 3",system-ui,sans-serif}
+main{max-width:820px;margin:0 auto;padding-block:24px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px}
+h1{font:600 28px/1.2 "Literata",Georgia,serif;margin:0}
+.dim{color:var(--dim);font-size:14px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+nav button{padding:5px 13px;border:1px solid var(--line);border-radius:20px;font-size:15px}
+nav button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:var(--bg);font-weight:600}
+h2{font-size:14px;color:var(--dim);margin:28px 0 4px}
+article{border-bottom:1px solid var(--line)}
+.row{display:flex;gap:8px;align-items:flex-start}
+.open{flex:1;min-width:0;text-align:left;padding:13px 0}
+.meta{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
+.title{display:block;font:500 18px/1.45 "Literata",Georgia,serif;margin-top:2px;overflow-wrap:anywhere}
+.star{padding:14px 6px;font-size:22px;color:var(--dim)}
+.star[aria-pressed=true]{color:var(--blue)}
+.body{background:var(--raise);border-radius:8px;padding:12px 14px;margin-bottom:14px;overflow-wrap:anywhere}
+.body p{margin:0 0 8px}
+a{color:var(--blue)}
+#more{display:block;margin:24px auto 0;border:1px solid var(--blue);border-radius:20px;padding:8px 20px;color:var(--blue)}
+.empty{padding:32px 0;color:var(--dim)}
+</style>
+<main>
+<header><h1>Моите новини</h1><span class="dim" id="updated"></span></header>
+<nav id="cats" aria-label="Категории"></nav>
+<nav id="subs" aria-label="Политика"></nav>
+<div id="list"><p class="empty">Зареждане на новините…</p></div>
+<button id="more" hidden>Покажи още</button>
+</main>
+<script>
+const CATS={all:"Всички",pol:"Политика",fin:"Финанси",tech:"Технологии",ai:"AI",other:"Други важни",saved:"Запазени"};
+let items=[],saved=new Map();
+// Saved stories are stored whole, so they stay after they leave the daily list.
+try{saved=new Map(JSON.parse(localStorage.getItem("saved-news")||"[]").map(n=>[n.url,n]))}catch(e){}
+let cat="all",sub="any",limit=50;const opened=new Set();
+const $=id=>document.getElementById(id);
+const fmt=(d,o)=>new Intl.DateTimeFormat("bg-BG",{timeZone:"Europe/Sofia",...o}).format(new Date(d));
+const day=d=>fmt(d,{day:"2-digit",month:"2-digit",year:"numeric"});
+const time=d=>fmt(d,{hour:"2-digit",minute:"2-digit"});
+function el(tag,props,...kids){const n=Object.assign(document.createElement(tag),props);n.append(...kids);return n}
+function chips(box,map,cur,pick){
+  box.replaceChildren(...Object.entries(map).map(([k,v])=>{
+    const b=el("button",{textContent:v,id:box.id+"-"+k,onclick:()=>{pick(k);limit=50;render();$(box.id+"-"+k)?.focus()}});
+    b.setAttribute("aria-pressed",k===cur);return b}));
+}
+function visible(){
+  if(cat==="saved")return [...saved.values()].sort((a,b)=>b.date.localeCompare(a.date));
+  return items.filter(n=>cat==="all"||(cat==="pol"?(sub==="any"?n.cat==="bg"||n.cat==="world":n.cat===sub):n.cat===cat));
+}
+function render(){
+  chips($("cats"),CATS,cat,k=>{cat=k;sub="any"});
+  $("subs").hidden=cat!=="pol";
+  chips($("subs"),{any:"Цялата политика",bg:"България",world:"Свят"},sub,k=>sub=k);
+  const found=visible(),out=[];let last="";
+  found.slice(0,limit).forEach((n,i)=>{
+    if(day(n.date)!==last){last=day(n.date);out.push(el("h2",{textContent:last}))}
+    const open=el("button",{className:"open",id:"o"+i,onclick:()=>{opened.has(n.url)?opened.delete(n.url):opened.add(n.url);render();$("o"+i)?.focus()}},
+      el("span",{className:"meta"},el("span",{textContent:time(n.date)}),el("span",{textContent:n.source})),
+      el("span",{className:"title",textContent:n.title,lang:n.lang}));
+    open.setAttribute("aria-expanded",opened.has(n.url));
+    const star=el("button",{className:"star",id:"s"+i,textContent:saved.has(n.url)?"★":"☆",title:"Запази за по-късно",onclick:()=>{
+      saved.has(n.url)?saved.delete(n.url):saved.set(n.url,n);
+      try{localStorage.setItem("saved-news",JSON.stringify([...saved.values()]))}catch(e){}
+      render();$("s"+i)?.focus()}});
+    star.setAttribute("aria-label","Запази за по-късно");star.setAttribute("aria-pressed",saved.has(n.url));
+    const art=el("article",{},el("div",{className:"row"},open,star));
+    if(opened.has(n.url)){
+      const body=el("div",{className:"body"});
+      if(n.summary)body.append(el("p",{textContent:n.summary,lang:n.lang}));
+      body.append(el("div",{className:"dim",textContent:day(n.date)+", "+time(n.date)+" · "+n.source}));
+      if(/^https?:\/\//.test(n.url))body.append(el("a",{href:n.url,target:"_blank",rel:"noopener noreferrer",textContent:"Прочети в "+n.source}));
+      art.append(body);
+    }
+    out.push(art);
+  });
+  if(!found.length)out.push(el("p",{className:"empty",textContent:cat==="saved"?"Още нямаш запазени новини. Натисни ☆ до някоя новина.":"Няма новини тук."}));
+  $("list").replaceChildren(...out);
+  $("more").hidden=found.length<=limit;
+}
+$("more").onclick=()=>{limit+=50;render()};
+fetch("data.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+  items=d.items;$("updated").textContent="Обновено: "+day(d.updated)+", "+time(d.updated);render();
+}).catch(()=>{$("list").replaceChildren(el("p",{className:"empty",textContent:"Новините не се заредиха. Опресни страницата."}))});
+</script>

@@ -37,6 +37,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(c("Снаряд удари танкер край ОАЕ", "Светът"), "world")
         self.assertEqual(c("Квартали в София останаха без парно заради аварии", "България"), "other")
         self.assertIsNone(c("Резултати от кръга", "Спорт"))
+        self.assertEqual(c("Мадяр започва процедура за нова конституция на Унгария", "Светът"), "world")
 
     def test_said_is_not_ai(self):
         self.assertEqual(cat("Minister said talks continue"), "world")
