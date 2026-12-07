@@ -21,4 +21,6 @@ FEEDS = [
     ("Al Jazeera", "en", "mixed", "https://www.aljazeera.com/xml/rss/all.xml"),
     ("OpenAI", "en", "ai", "https://openai.com/news/rss.xml"),
     ("Anthropic", "en", "ai", "https://www.anthropic.com/news"),
+    ("Google", "en", "ai", "https://blog.google/products/gemini/rss/"),
+    ("Google", "en", "ai", "https://blog.google/technology/ai/rss/"),
 ]

@@ -48,6 +48,7 @@ class Tests(unittest.TestCase):
     def test_releases(self):
         self.assertTrue(is_release("OpenAI", "ChatGPT for Sheets", "Product"))
         self.assertTrue(is_release("CNBC", "Google launches new Gemini tool", ""))
+        self.assertTrue(is_release("Google", "Gemini now helps you write formulas in Sheets", ""))
         self.assertFalse(is_release("CNBC", "AI fears hit markets", ""))
         self.assertFalse(is_release("Anthropic", "Anthropic launches roadshow for proposed initial public offering", ""))
         self.assertFalse(is_release("OpenAI", "How we measure alignment", "Safety"))
