@@ -1,0 +1,72 @@
+name: News
+on:
+  schedule:
+    # 07:00 and 18:00 Sofia time. GitHub cron is UTC, so both winter (UTC+2) and summer (UTC+3) hours are listed;
+    # the "gate" step lets only the runs near 07:00 / 18:00 through.
+    - cron: "0 4,5 * * *"
+    - cron: "0 15,16 * * *"
+  push:
+    branches: [main]
+    paths: ["site/**", "collect.py", "feeds.py", "group.py", "build_site.py", ".github/workflows/news.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: news
+  cancel-in-progress: false
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: gate
+        run: |
+          hour=$(TZ=Europe/Sofia date +%H)
+          fresh=$(python3 -c "import json,datetime as d; u=d.datetime.fromisoformat(json.load(open('data/news.json'))['updated']); print('yes' if d.datetime.now(d.timezone.utc)-u < d.timedelta(hours=3) else 'no')" 2>/dev/null || echo no)
+          if [ "${{ github.event_name }}" = "schedule" ] && ! echo "07 08 18 19" | grep -qw "$hour"; then
+            echo "Sofia hour $hour: not an update time"; echo "go=no" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ] && [ "$fresh" = "yes" ]; then
+            echo "already updated in the last 3 hours"; echo "go=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.gate.outputs.go == 'yes'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - if: steps.gate.outputs.go == 'yes'
+        run: python -m unittest discover -s tests -t .
+      - if: steps.gate.outputs.go == 'yes'
+        run: python collect.py
+      - if: steps.gate.outputs.go == 'yes'
+        name: Save the result
+        run: |
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -f data
+          git diff --cached --quiet || { git commit -m "data: collection" && git pull --rebase -q origin main && git push; }
+      - if: steps.gate.outputs.go == 'yes'
+        run: python build_site.py
+      - if: steps.gate.outputs.go == 'yes'
+        uses: actions/configure-pages@v5
+      - if: steps.gate.outputs.go == 'yes'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+  deploy:
+    needs: collect
+    if: needs.collect.outputs.go == 'yes'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
