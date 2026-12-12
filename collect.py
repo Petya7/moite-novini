@@ -135,6 +135,9 @@ def parse(xml):
             else:
                 f.setdefault(name, "".join(child.itertext()))
         title, url = clean(f.get("title")), (f.get("link") or "").strip()
+        publisher = clean(f.get("source"))
+        if publisher and title.endswith(" - " + publisher):  # Google News appends the site name
+            title, f["description"] = title[: -len(publisher) - 3], ""  # and its summary only repeats the title
         if title and url.startswith(("https://", "http://")):
             out.append({"title": title, "url": url, "section": clean(f.get("category")),
                         "summary": clean(f.get("description") or f.get("summary"), 220),

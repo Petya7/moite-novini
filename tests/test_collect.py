@@ -75,6 +75,13 @@ class Tests(unittest.TestCase):
         got = {n["url"]: n["first_seen"] for n in merge(old, new, NOW, "2026-12-05T07:00:00+00:00")}
         self.assertEqual(got, {"a": "2026-12-05T07:00:00+00:00", "b": "2026-12-05T06:00:00+00:00", "c": NOW.isoformat()})
 
+    def test_google_news_title_and_summary(self):
+        xml = (b"<rss><channel><item><title>Oil jumps as talks stall - Reuters</title><link>https://news.google.com/rss/articles/x</link>"
+               b"<description>&lt;a href='x'&gt;Oil jumps as talks stall&lt;/a&gt; &lt;font&gt;Reuters&lt;/font&gt;</description>"
+               b"<pubDate>Sat, 12 Dec 2026 08:00:00 GMT</pubDate><source url='https://www.reuters.com'>Reuters</source></item></channel></rss>")
+        item = parse(xml)[0]
+        self.assertEqual((item["title"], item["summary"]), ("Oil jumps as talks stall", ""))
+
     def test_said_is_not_ai(self):
         self.assertEqual(cat("Minister said talks continue"), "world")
 

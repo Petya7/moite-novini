@@ -1,9 +1,9 @@
 # (source, language, section hint, url). Hints: bg, world, fin, tech, ai, health, mixed
 G, N, B = "https://www.theguardian.com/", "https://rss.nytimes.com/services/xml/rss/nyt/", "https://feeds.bbci.co.uk/news/"
+GN = "https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q="  # Reuters and CNN publish no feeds of their own
 NBC, CNBC = "https://feeds.nbcnews.com/nbcnews/public/", "https://www.cnbc.com/id/%s/device/rss/rss.html"
 FEEDS = [
     ("Nova", "bg", "mixed", "https://nova.bg/rss/latest"),
-    ("bTV", "bg", "mixed", "https://btvnovinite.bg/lbin/v3/rss.php"),
     ("БНТ", "bg", "mixed", "https://bntnews.bg/bg/rss/news.xml"),
     ("Kaldata", "bg", "tech", "https://www.kaldata.com/feed"),
     ("BBC", "en", "world", B + "world/rss.xml"), ("BBC", "en", "world", B + "politics/rss.xml"),
@@ -18,6 +18,9 @@ FEEDS = [
     ("NBC News", "en", "fin", NBC + "business"), ("NBC News", "en", "tech", NBC + "tech"),
     ("CNBC", "en", "world", CNBC % "100727362"), ("CNBC", "en", "fin", CNBC % "10000664"),
     ("CNBC", "en", "tech", CNBC % "19854910"),
+    ("Reuters", "en", "world", GN + "site:reuters.com/world+when:2d"), ("Reuters", "en", "fin", GN + "site:reuters.com/business+when:2d"),
+    ("Reuters", "en", "fin", GN + "site:reuters.com/markets+when:2d"), ("Reuters", "en", "tech", GN + "site:reuters.com/technology+when:2d"),
+    ("CNN", "en", "mixed", GN + "site:cnn.com+when:2d"),
     ("Al Jazeera", "en", "mixed", "https://www.aljazeera.com/xml/rss/all.xml"),
     ("OpenAI", "en", "ai", "https://openai.com/news/rss.xml"),
     ("Anthropic", "en", "ai", "https://www.anthropic.com/news"),
