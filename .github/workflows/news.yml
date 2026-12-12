@@ -1,4 +1,4 @@
-name: News
+name: News (публикуване)
 on:
   schedule:
     # 07:00 and 18:00 Sofia time. GitHub cron is UTC, so both winter (UTC+2) and summer (UTC+3) hours are listed;
