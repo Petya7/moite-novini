@@ -75,6 +75,18 @@ class Tests(unittest.TestCase):
         got = {n["url"]: n["first_seen"] for n in merge(old, new, NOW, "2026-12-05T07:00:00+00:00")}
         self.assertEqual(got, {"a": "2026-12-05T07:00:00+00:00", "b": "2026-12-05T06:00:00+00:00", "c": NOW.isoformat()})
 
+    def test_tuned_categories(self):
+        c = lambda hint, lang, title, summary="": categorize(hint, lang, title, summary, "https://x.test/a")
+        self.assertIsNone(c("fin", "en", "‘The Odyssey’ Leads Golden Globe Nominations"))
+        self.assertIsNone(c("fin", "en", "These Classic Cars Also Have a Secret Weapon"))
+        self.assertIsNone(c("health", "en", "Worst A&Es for corridor care revealed"))
+        self.assertEqual(c("health", "en", "Nigeria declared free of Ebola after 42-day monitoring period"), "other")
+        self.assertIsNone(c("tech", "bg", "RustDesk 1.5.4"))
+        self.assertEqual(c("mixed", "bg", "Бюджетната комисия прие за второ четене бюджета на Здравната каса"), "bg")
+        self.assertEqual(c("mixed", "bg", "Кризата с парното в София: Как ще бъдат компенсирани абонатите на Топлофикация?"), "bg")
+        self.assertEqual(c("fin", "en", "Stocks Sink on Inflation Fears and Sign of A.I. Slowdown"), "fin")
+        self.assertEqual(c("tech", "en", "Micron is a battleground stock", "AI demand for memory chips"), "tech")
+
     def test_said_is_not_ai(self):
         self.assertEqual(cat("Minister said talks continue"), "world")
 
