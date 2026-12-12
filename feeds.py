@@ -3,7 +3,6 @@ G, N, B = "https://www.theguardian.com/", "https://rss.nytimes.com/services/xml/
 NBC, CNBC = "https://feeds.nbcnews.com/nbcnews/public/", "https://www.cnbc.com/id/%s/device/rss/rss.html"
 FEEDS = [
     ("Nova", "bg", "mixed", "https://nova.bg/rss/latest"),
-    ("bTV", "bg", "mixed", "https://btvnovinite.bg/lbin/v3/rss.php"),
     ("БНТ", "bg", "mixed", "https://bntnews.bg/bg/rss/news.xml"),
     ("Kaldata", "bg", "tech", "https://www.kaldata.com/feed"),
     ("BBC", "en", "world", B + "world/rss.xml"), ("BBC", "en", "world", B + "politics/rss.xml"),
