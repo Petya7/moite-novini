@@ -19,6 +19,12 @@ article{border-bottom:1px solid var(--line)}
 .open{flex:1;min-width:0;text-align:left;padding:13px 0}
 .meta{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .title{display:block;font:500 18px/1.45 "Literata",Georgia,serif;margin-top:2px;overflow-wrap:anywhere}
+.new{color:var(--blue);font-weight:700;letter-spacing:.04em}
+.also{color:var(--blue)}
+.cut{display:flex;align-items:center;gap:12px;margin:14px 0 2px;font-size:13px;color:var(--dim)}
+.cut::before,.cut::after{content:"";flex:1;border-top:1px solid var(--line)}
+.cut::before{flex:0 0 16px}
+.body ul{margin:0 0 8px;padding-left:18px}
 .star{padding:14px 6px;font-size:22px;color:var(--dim)}
 .star[aria-pressed=true]{color:var(--blue)}
 .body{background:var(--raise);border-radius:8px;padding:12px 14px;margin-bottom:14px;overflow-wrap:anywhere}
@@ -39,6 +45,31 @@ const CATS={all:"Всички",pol:"Политика",fin:"Финанси",tech:
 let items=[],saved=new Map();
 // Saved stories are stored whole, so they stay after they leave the daily list.
 try{saved=new Map(JSON.parse(localStorage.getItem("saved-news")||"[]").map(n=>[n.url,n]))}catch(e){}
+// "Ново": everything first collected after the visitor's previous visit (kept per device).
+let baseline="";
+function visit(updated){
+  let st=null;try{st=JSON.parse(localStorage.getItem("seen-news"))}catch(e){}
+  if(!st||!st.seen)st={baseline:new Date(new Date(updated)-12*36e5).toISOString(),seen:updated};
+  else if(st.seen!==updated)st={baseline:st.seen,seen:updated};
+  try{localStorage.setItem("seen-news",JSON.stringify(st))}catch(e){}
+  baseline=st.baseline;
+}
+// The same story from several sites arrives as flat items with one `group`; show it once.
+function toRows(list){
+  const groups=new Map(),rows=[];
+  for(const n of list){
+    if(!n.group){rows.push({...n,also:[]});continue}
+    if(!groups.has(n.group))groups.set(n.group,[]);groups.get(n.group).push(n);
+  }
+  for(const g of groups.values()){
+    const lead=g.find(n=>n.lead)||g[0];
+    rows.push({...lead,also:g.filter(n=>n!==lead).sort((a,b)=>a.date.localeCompare(b.date)),
+      release:g.some(n=>n.release),first_seen:g.map(n=>n.first_seen||"").sort()[0]||lead.date});
+  }
+  return rows.sort((a,b)=>b.date.localeCompare(a.date));
+}
+const isNew=n=>!!baseline&&!!n.first_seen&&n.first_seen>baseline;
+let rows=[];
 let cat="all",sub="any",limit=50;const opened=new Set();
 const $=id=>document.getElementById(id);
 const fmt=(d,o)=>new Intl.DateTimeFormat("bg-BG",{timeZone:"Europe/Sofia",...o}).format(new Date(d));
@@ -52,17 +83,20 @@ function chips(box,map,cur,pick){
 }
 function visible(){
   if(cat==="saved")return [...saved.values()].sort((a,b)=>b.date.localeCompare(a.date));
-  return items.filter(n=>cat==="all"||(cat==="ai"&&sub==="new"?n.release:false)||(cat==="ai"&&sub==="new"?false:(cat==="pol"?(sub==="any"?n.cat==="bg"||n.cat==="world":n.cat===sub):n.cat===cat)));
+  return rows.filter(n=>cat==="all"||(cat==="ai"&&sub==="new"?n.release:false)||(cat==="ai"&&sub==="new"?false:(cat==="pol"?(sub==="any"?n.cat==="bg"||n.cat==="world":n.cat===sub):n.cat===cat)));
 }
 function render(){
   chips($("cats"),CATS,cat,k=>{cat=k;sub="any"});
   $("subs").hidden=cat!=="pol"&&cat!=="ai";
   chips($("subs"),cat==="ai"?{any:"Всичко за AI",new:"Нови продукти и функции"}:{any:"Цялата политика",bg:"България",world:"Свят"},sub,k=>sub=k);
   const found=visible(),out=[];let last="";
+  let cut=false,sawNew=false;
   found.slice(0,limit).forEach((n,i)=>{
+    if(cat!=="saved"&&!cut&&sawNew&&!isNew(n)){cut=true;out.push(el("div",{className:"cut",textContent:"Дотук си чела"}))}
+    if(cat!=="saved"&&isNew(n))sawNew=true;
     if(day(n.date)!==last){last=day(n.date);out.push(el("h2",{textContent:last}))}
     const open=el("button",{className:"open",id:"o"+i,onclick:()=>{opened.has(n.url)?opened.delete(n.url):opened.add(n.url);render();$("o"+i)?.focus()}},
-      el("span",{className:"meta"},el("span",{textContent:n.dayonly?"":time(n.date)}),el("span",{textContent:n.source})),
+      el("span",{className:"meta"},el("span",{textContent:n.dayonly?"":time(n.date)}),el("span",{textContent:n.source}),...(n.also&&n.also.length?[el("span",{className:"also",textContent:"+ още "+n.also.length})]:[]),...(cat!=="saved"&&isNew(n)?[el("span",{className:"new",textContent:"● НОВО"})]:[])),
       el("span",{className:"title",textContent:n.title,lang:n.lang}));
     open.setAttribute("aria-expanded",opened.has(n.url));
     const star=el("button",{className:"star",id:"s"+i,textContent:saved.has(n.url)?"★":"☆",title:"Запази за по-късно",onclick:()=>{
@@ -75,7 +109,12 @@ function render(){
       const body=el("div",{className:"body"});
       if(n.summary)body.append(el("p",{textContent:n.summary,lang:n.lang}));
       body.append(el("div",{className:"dim",textContent:day(n.date)+(n.dayonly?"":", "+time(n.date))+" · "+n.source}));
-      if(/^https?:\/\//.test(n.url))body.append(el("a",{href:n.url,target:"_blank",rel:"noopener noreferrer",textContent:"Прочети в "+n.source}));
+      const all=[n,...(n.also||[])].filter(m=>/^https?:\/\//.test(m.url));
+      if(all.length===1)body.append(el("a",{href:n.url,target:"_blank",rel:"noopener noreferrer",textContent:"Прочети в "+n.source}));
+      else if(all.length){
+        body.append(el("div",{className:"dim",textContent:"Същата новина от "+all.length+" сайта:"}));
+        body.append(el("ul",{},...all.map(m=>el("li",{},el("a",{href:m.url,target:"_blank",rel:"noopener noreferrer",lang:m.lang,textContent:m.source+": "+m.title})))));
+      }
       art.append(body);
     }
     out.push(art);
@@ -86,6 +125,9 @@ function render(){
 }
 $("more").onclick=()=>{limit+=50;render()};
 fetch("data.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
-  items=d.items;$("updated").textContent="Обновено: "+day(d.updated)+", "+time(d.updated);render();
+  try{visit(d.updated)}catch(e){}
+  items=d.items;rows=toRows(items);
+  const fresh=rows.filter(isNew).length;
+  $("updated").textContent="Обновено: "+day(d.updated)+", "+time(d.updated)+(fresh?" · "+fresh+" нови":"");render();
 }).catch(()=>{$("list").replaceChildren(el("p",{className:"empty",textContent:"Новините не се заредиха. Опресни страницата."}))});
 </script>

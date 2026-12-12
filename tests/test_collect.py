@@ -68,6 +68,13 @@ class Tests(unittest.TestCase):
         old = [{"url": u, "date": d} for u, d in (("a", "2026-12-04T00:00:00+00:00"), ("b", "2026-11-01T00:00:00+00:00"))]
         self.assertEqual([n["url"] for n in merge(old, [], NOW)], ["a"])
 
+    def test_first_seen(self):
+        old = [{"url": "a", "date": "2026-12-05T00:00:00+00:00"},
+               {"url": "b", "date": "2026-12-05T00:00:00+00:00", "first_seen": "2026-12-05T06:00:00+00:00"}]
+        new = [{"url": "b", "date": "2026-12-05T00:00:00+00:00"}, {"url": "c", "date": "2026-12-05T09:00:00+00:00"}]
+        got = {n["url"]: n["first_seen"] for n in merge(old, new, NOW, "2026-12-05T07:00:00+00:00")}
+        self.assertEqual(got, {"a": "2026-12-05T07:00:00+00:00", "b": "2026-12-05T06:00:00+00:00", "c": NOW.isoformat()})
+
     def test_said_is_not_ai(self):
         self.assertEqual(cat("Minister said talks continue"), "world")
 

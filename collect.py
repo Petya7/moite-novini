@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 from urllib.parse import urlsplit
 from feeds import FEEDS
+from group import assign_groups
 
 AGENT = "moite-novini/0.1 (+https://github.com/Petya7/moite-novini)"
 
@@ -85,8 +86,9 @@ def parse_anthropic(page):
         raise ValueError("page layout not recognised")
     return out
 
-def merge(old, new, now):
-    """Keeps 7 days of history, so items that leave a feed are not lost."""
+def merge(old, new, now, prev_updated=None):
+    """Keeps 7 days of history, so items that leave a feed are not lost.
+    Every item remembers `first_seen`, the run that first collected it (older items: the previous run)."""
     kept = {}
     for n in old:
         if "hint" in n:  # apply the current rules to older items too
@@ -94,8 +96,9 @@ def merge(old, new, now):
             if not cat:
                 continue
             n = {**n, "cat": cat, "release": cat == "ai" and is_release(n["source"], n["title"], n.get("section", ""))}
-        kept[n["url"]] = n
-    kept.update({n["url"]: n for n in new})
+        kept[n["url"]] = {**n, "first_seen": n.get("first_seen") or prev_updated or n["date"]}
+    for n in new:
+        kept[n["url"]] = {**n, "first_seen": kept.get(n["url"], {}).get("first_seen") or now.isoformat()}
     def fresh(n):  # official AI releases stay a month, everything else a week
         days = 30 if n.get("release") and n.get("source") in OFFICIAL else 7
         return n["date"] >= (now - timedelta(days=days)).isoformat()
@@ -196,9 +199,11 @@ def main():
     news = build(results, now, dropped)
     try:
         with open("data/news.json", encoding="utf-8") as previous:
-            news = merge(json.load(previous)["items"], news, now)
+            before = json.load(previous)
+        news = merge(before["items"], news, now, before.get("updated"))
     except FileNotFoundError:
         pass
+    news = assign_groups(news, OFFICIAL)
     os.makedirs("data", exist_ok=True)
     for name, value in (("news", {"updated": now.isoformat(), "items": news}), ("report", report), ("dropped", dropped)):
         with open(f"data/{name}.json", "w", encoding="utf-8") as out:
