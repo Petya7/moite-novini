@@ -126,7 +126,7 @@ function render(){
   $("more").hidden=found.length<=limit;
 }
 $("more").onclick=()=>{limit+=50;render()};
-fetch("data.json").then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
+fetch("data.json?t="+Date.now(),{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(d=>{
   try{visit(d.updated)}catch(e){}
   items=d.items;rows=toRows(items);
   const fresh=rows.filter(isNew).length;
